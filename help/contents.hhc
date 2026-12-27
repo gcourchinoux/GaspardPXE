@@ -1,0 +1,13 @@
+﻿<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN">
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>
+<ul>
+<li><object type="text/sitemap"><param name="Name" value="Démarrage rapide"><param name="Local" value="guide.html"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="Image ISO / IMG"><param name="Local" value="guide.html#image"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="Installation Windows x64"><param name="Local" value="guide.html#windows"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="FreeBSD"><param name="Local" value="guide.html#freebsd"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="NetBSD"><param name="Local" value="guide.html#netbsd"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="ReactOS"><param name="Local" value="guide.html#reactos"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="HTTP public"><param name="Local" value="guide.html#http"></object></li>
+<li><object type="text/sitemap"><param name="Name" value="Dépannage"><param name="Local" value="guide.html#depannage"></object></li>
+</ul>
+</body></html>

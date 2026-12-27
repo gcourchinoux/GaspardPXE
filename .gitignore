@@ -1,0 +1,7 @@
+/*.obj
+/*.exe
+/ipxe/
+/build-freebsd-i386/
+/GaspardPXE.chm
+*.download
+*.iso

@@ -1,0 +1,93 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>Aide GaspardPXE</title>
+<style>
+body { margin: 2em; color: #192735; background: #fff; font: 15px/1.55 "Segoe UI", sans-serif; }
+h1, h2 { line-height: 1.2; }
+h1 { margin-bottom: .4em; }
+h2 { margin: 1.7em 0 .5em; padding-bottom: .3em; border-bottom: 1px solid #c8d4df; }
+a { color: #075798; }
+code, pre { font-family: Consolas, monospace; }
+pre { padding: .8em; background: #eef3f7; white-space: pre-wrap; }
+li { margin-bottom: .4em; }
+</style>
+</head>
+<body>
+<h1>Aide GaspardPXE</h1>
+<h2>Démarrage rapide</h2>
+<ol>
+<li>Branchez le client sur la carte Ethernet du serveur ou sur un switch isolé, sans autre serveur DHCP. Attribuez une IPv4 fixe à la carte du serveur, par exemple <code>192.168.50.1/24</code>.</li>
+<li>Dans GaspardPXE, sélectionnez cette carte. Cliquez sur <strong>Actualiser</strong> si la configuration réseau a changé.</li>
+<li>Cochez <strong>PXE</strong>, choisissez le <strong>Profil PXE</strong> puis le fichier demandé avec <strong>Parcourir…</strong>. Les sections suivantes indiquent quels fichiers préparer.</li>
+<li>Cliquez sur <strong>Démarrer</strong>, puis choisissez le démarrage réseau IPv4 sur le client. Le journal affiche les échanges DHCP, TFTP et HTTP. Cliquez sur <strong>Arrêter</strong> pour libérer les ports.</li>
+</ol>
+<p>Si les chargeurs iPXE manquent, lancez <code>nmake ipxe</code> depuis le dossier du projet. Pour déplacer l’application, gardez <code>GaspardPXE.chm</code> et le dossier <code>ipxe</code> à côté de <code>GaspardPXE.exe</code>.</p>
+
+<h2 id="image">Image ISO / IMG</h2>
+<p>Sélectionnez un fichier amorçable <code>.iso</code> ou <code>.img</code>. iPXE présente l’image comme un disque distant et la lit via HTTP. Les chargeurs fournis couvrent le BIOS x86 et l’UEFI x64 avec Secure Boot désactivé.</p>
+<p>La compatibilité dépend du firmware et du système. <a href="https://ipxe.org/cmd/sanboot">Manuel iPXE sanboot</a>.</p>
+
+<h2 id="windows">Installation Windows x64 (ISO)</h2>
+<ol>
+<li>Choisissez <strong>Installation Windows x64 (ISO)</strong> et ouvrez l’ISO Windows. Le serveur lit directement <code>sources\boot.wim</code> et <code>sources\install.wim</code> ou <code>sources\install.esd</code> dans une ISO UDF à partition physique unique avec fichiers contigus.</li>
+<li>Cliquez sur <strong>Démarrer</strong> et lancez le démarrage réseau IPv4. Utilisez l’UEFI x64 pour Windows 11. Le serveur fournit aussi une adresse DHCP à WinPE. <a href="https://ipxe.org/wimboot">iPXE wimboot</a> charge WinPE via HTTP.</li>
+<li>Dans WinPE, saisissez la lettre d’un volume NTFS avec assez de place pour l’image d’installation, par exemple un disque USB. Le client télécharge l’image puis lance Windows Setup.</li>
+<li>Conservez ce volume pendant toute l’installation. Vous pourrez ensuite supprimer le fichier <code>GaspardPXE-*.wim</code> ou <code>GaspardPXE-*.esd</code> créé sur ce volume.</li>
+</ol>
+<p>Le dossier <code>ipxe</code> doit contenir <code>wimboot</code> (téléchargé par <code>nmake ipxe</code>) et <code>winpe-client.exe</code> (compilé par <code>nmake</code>). WinPE doit disposer du pilote de la carte réseau.</p>
+<p>Si aucun volume utilisable ne s’affiche, comparez les listes de disques et de volumes. Un disque vierge apparaît sans volume associé. Si le disque manque dans la première liste, vérifiez le pilote du contrôleur de stockage. Appuyez sur Entrée pour relancer la détection.</p>
+
+<h2 id="freebsd">FreeBSD i386 depuis Windows</h2>
+<p>Le script <code>prepare-freebsd-i386.ps1</code> utilise xorriso pour préparer le disc1 FreeBSD 14.4 i386. Indiquez l’IPv4 de la carte Windows choisie dans GaspardPXE. Vous pouvez fournir le disc1 local avec <code>-IsoPath</code>.</p>
+<pre>powershell -NoProfile -ExecutionPolicy Bypass -File .\prepare-freebsd-i386.ps1 -ServerAddress 10.0.0.2</pre>
+<ol>
+<li>Choisissez <strong>Image ISO / IMG</strong> et ouvrez <code>build-freebsd-i386\FreeBSD-i386-PXE.iso</code>. Activez <strong>HTTP public</strong> et sélectionnez <code>build-freebsd-i386\public</code>.</li>
+<li>Démarrez en PXE BIOS et choisissez <strong>Install</strong>. Sur le réseau isolé, configurez le client en IPv4 statique dans le même sous-réseau que Windows. Avec le serveur <code>10.0.0.2/8</code>, le client peut prendre <code>10.0.0.1/8</code>.</li>
+<li>Après l’installation, redémarrez sur le disque, connectez le client aux dépôts de paquets et exécutez <code>sh /root/freebsd.sh</code> en root.</li>
+</ol>
+<p>Prévoyez au moins 512 Mio sur le client. Le chargement initial de la racine en RAM peut prendre plusieurs minutes.</p>
+<h3>FreeBSD (BIOS, NFS)</h3>
+<p>Le script <code>gaspardinstallscripts/freebsd-i386-pxe.sh</code> prépare automatiquement l’export sur un serveur FreeBSD. Exécutez-le en root, en indiquant l’IPv4 du serveur NFS puis le sous-réseau PXE.</p>
+<pre>sh freebsd-i386-pxe.sh 192.168.50.2 192.168.50.0/24</pre>
+<p>Il télécharge le disc1 FreeBSD 14.4 i386 et vérifie sa somme SHA-256. Ajoutez <code>-i /chemin/disc1.iso</code> avant les adresses pour utiliser une copie locale du même disc1. Le script affiche la racine NFS et le fichier <code>pxeboot</code> à reprendre dans GaspardPXE. Une fois le client démarré, connectez-vous en root à la console et lancez <code>bsdinstall</code>.</p>
+<ol>
+<li>Préparez un système FreeBSD amorçable sur un serveur NFS joignable sur le sous-réseau du client. L’export doit contenir le système de base, le noyau et <code>/boot/loader.rc</code>. Pour une installation, préparez aussi les sets et la configuration de <code>bsdinstall</code> dans cette racine.</li>
+<li>Dans <strong>Profil PXE</strong>, choisissez <strong>FreeBSD (BIOS, NFS)</strong> et sélectionnez <code>boot/pxeboot</code> de la version cible. Le ThinkPad X40 demande des fichiers <code>i386</code>.</li>
+<li>Entrez <strong>Racine NFS</strong> sous la forme <code>192.168.50.2:/export/freebsd</code>. iPXE récupère <code>pxeboot</code> par HTTP, puis le chargeur accède à l’export indiqué par DHCP.</li>
+</ol>
+<p>Le service NFS est fourni par le serveur d’export. <a href="https://docs.freebsd.org/en/books/handbook/advanced-networking/#network-pxe-nfs">Configuration PXE et NFS dans le FreeBSD Handbook</a>.</p>
+
+<h2 id="netbsd">NetBSD (BIOS, installation TFTP)</h2>
+<ol>
+<li>Placez <code>pxeboot_ia32.bin</code> et <code>netbsd-INSTALL.gz</code> dans le même dossier. Prenez les deux fichiers de la même version et architecture. Pour le X40, utilisez <code>i386</code>.</li>
+<li>Choisissez le profil NetBSD, puis sélectionnez <code>pxeboot_ia32.bin</code>. iPXE charge le programme par HTTP, puis le chargeur NetBSD récupère le noyau d’installation par TFTP.</li>
+<li>Dans <code>sysinst</code>, choisissez la source des sets. Sur un réseau isolé, publiez les sets de la même version avec <strong>HTTP public</strong>, puis indiquez l’adresse du serveur et le chemin du dossier dans l’installateur.</li>
+</ol>
+<p>Exemple pour NetBSD 10.1 i386. <a href="https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.1/i386/installation/misc/">Chargeur</a> et <a href="https://cdn.netbsd.org/pub/NetBSD/NetBSD-10.1/i386/binary/kernel/">noyau d’installation</a>.</p>
+
+<h2 id="reactos">ReactOS (BIOS, LiveCD en RAM)</h2>
+<ol>
+<li>Choisissez un LiveCD ReactOS <strong>x86 autonome</strong> dont le système se trouve dans <code>/reactos</code>. Ouvrez le dossier <code>loader</code> de l’ISO et copiez <code>freeldr.sys</code> ou <code>setupldr.sys</code> à côté de l’ISO.</li>
+<li>Si <code>ipxe/pxelinux.0</code> ou <code>ipxe/chain.c32</code> manque, lancez <code>nmake reactos</code> dans le dossier du projet.</li>
+<li>Choisissez le profil ReactOS et sélectionnez l’ISO. iPXE lance PXELINUX, puis FreeLoader télécharge le LiveCD entier en RAM via TFTP.</li>
+</ol>
+<p>Prévoyez assez de RAM sur le client pour l’image et le système. Ce profil est prévu pour la session Live. <a href="https://reactos.org/getbuilds/">Images ReactOS</a>.</p>
+
+<h2 id="http">HTTP public</h2>
+<p>Cochez <strong>HTTP public</strong>, sélectionnez le dossier à publier et cliquez sur <strong>Démarrer</strong>. Les fichiers de ce dossier sont accessibles sans authentification sur l’interface sélectionnée. Le journal indique l’adresse de base. Ajoutez le chemin relatif du fichier après <code>/public/</code>.</p>
+<pre>Invoke-WebRequest 'http://192.168.50.1:8080/public/scripts/setup.ps1' -OutFile 'setup.ps1'</pre>
+<p>Pour servir uniquement des fichiers après l’installation, arrêtez le serveur, décochez <strong>PXE</strong> et redémarrez avec <strong>HTTP public</strong> coché.</p>
+
+<h2 id="depannage">Dépannage</h2>
+<ul>
+<li><strong>Aucune carte disponible.</strong> Vérifiez le câble et l’IPv4 de la carte physique, puis cliquez sur <strong>Actualiser</strong>.</li>
+<li><strong><code>DHCP UDP 67 indisponible (10048)</code>.</strong> Un service local réserve déjà le port sur l’adresse de l’interface sélectionnée. Identifiez le processus avec <code>Get-NetUDPEndpoint -LocalPort 67 | Select-Object LocalAddress, OwningProcess</code>, puis retrouvez le service par son PID avec <code>Get-CimInstance Win32_Service | Where-Object ProcessId -eq &lt;PID&gt; | Select-Object Name, DisplayName</code>.</li>
+<li><strong>Aucune requête client.</strong> Vérifiez le démarrage réseau IPv4 et le pare-feu. DHCP utilise UDP 67, TFTP UDP 69 puis un port UDP dynamique, et HTTP TCP 8080.</li>
+<li><strong>Le BIOS se bloque après <code>undionly.kpxe</code>.</strong> Arrêtez le serveur et essayez <strong>iPXE natif 32 bits (anciens PC)</strong> dans <strong>Chargeur BIOS</strong>. Sur le X40, le journal doit alors afficher <code>ipxe-i386.pxe</code>.</li>
+<li><strong>Le dernier bloc TFTP est confirmé, puis le client bloque.</strong> Relevez le message à l’écran du client et les dernières lignes du journal pour identifier l’étape suivante.</li>
+</ul>
+</body>
+</html>
+

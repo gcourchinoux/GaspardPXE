@@ -1,0 +1,12 @@
+[OPTIONS]
+Compatibility=1.1 or later
+Compiled file=..\GaspardPXE.chm
+Contents file=contents.hhc
+Default topic=guide.html
+Display compile progress=Yes
+Full-text search=Yes
+Language=0x40c French (France)
+Title=Aide GaspardPXE
+
+[FILES]
+guide.html
