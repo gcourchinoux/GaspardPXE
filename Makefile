@@ -39,6 +39,11 @@ ipxe:
 reactos:
 	powershell -NoProfile -ExecutionPolicy Bypass -File download-reactos-loader.ps1
 
+dist: GaspardPXE.exe
+	powershell -NoProfile -ExecutionPolicy Bypass -File download-ipxe.ps1
+	powershell -NoProfile -ExecutionPolicy Bypass -File download-reactos-loader.ps1
+	powershell -NoProfile -ExecutionPolicy Bypass -File package-release.ps1
+
 format:
 	clang-format -i main.cpp pxe.cpp pxe.h windows-media.cpp winpe-client.cpp
 
@@ -49,4 +54,5 @@ clean:
 	-if exist main.obj del main.obj
 	-if exist pxe.obj del pxe.obj
 	-if exist GaspardPXE.exe del GaspardPXE.exe
+	-if exist GaspardPXE.zip del GaspardPXE.zip
 	-if exist GaspardPXE.chm del GaspardPXE.chm

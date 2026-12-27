@@ -9,6 +9,7 @@
 /Win32/
 /Debug/
 /Release/
+/GaspardPXE.zip
 
 # Downloaded and generated runtime assets
 /ipxe/

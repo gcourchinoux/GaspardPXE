@@ -23,7 +23,7 @@ GaspardPXE was created by **Gaspard COURCHINOUX**, creator of [GaspardOS](https:
 
 ## Real hardware test
 
-The photos below show a Panasonic Toughbook CF-SZ6 running GaspardPXE and a Lenovo ThinkPad X60 booting as the PXE client.
+The photos below show a Panasonic Let's Note CF-SZ6 running GaspardPXE and an IBM ThinkPad X60 booting as the PXE client.
 
 <p align="center">
   <img src="pictures/test_IBM_panasonic/5875495714991838312.jpg" alt="Panasonic CF-SZ6 PXE server connected to a ThinkPad X60 client" width="700">
@@ -69,9 +69,12 @@ GaspardPXE.exe
 `nmake ipxe` downloads the iPXE loaders from the [official iPXE site](https://boot.ipxe.org/). Optional targets:
 
 ```bat
+nmake dist
 nmake reactos
 nmake help
 ```
+
+`nmake dist` builds the application, downloads the iPXE and ReactOS boot assets, and creates `GaspardPXE.zip` in the repository root. The archive contains the executable, its runtime dependencies in the `ipxe` folder, and the license. It also includes `GaspardPXE.chm` if that optional guide has been built. Internet access is required to download the boot assets.
 
 `nmake reactos` downloads the PXELINUX files used by the ReactOS profile. `nmake help` builds the Windows CHM guide when HTML Help Workshop is installed. To use a different compiler path, run `nmake help HHC="C:\path\to\hhc.exe"`.
 
