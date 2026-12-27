@@ -16,6 +16,11 @@
 namespace
 {
 
+    const wchar_t* Text(bool french, const wchar_t* english, const wchar_t* frenchText)
+    {
+        return french ? frenchText : english;
+    }
+
     constexpr unsigned httpPort           = 8080;
     constexpr unsigned leaseSeconds       = 3600;
     constexpr char     biosName[]         = "undionly.kpxe";
@@ -295,10 +300,12 @@ bool Server::Start(HWND                window,
                    const std::wstring& publicFolder,
                    bool                nativeBios,
                    BootProfile         profile,
-                   const std::wstring& nfsRoot)
+                   const std::wstring& nfsRoot,
+                   bool                french)
 {
     window_         = window;
     adapter_        = adapter;
+    french_         = french;
     const auto fail = [this](const std::wstring& message)
     {
         Log(message);
@@ -308,7 +315,9 @@ bool Server::Start(HWND                window,
 
     if (image.empty() && publicFolder.empty())
     {
-        return fail(L"Activez PXE ou le partage HTTP public.");
+        return fail(Text(french_,
+                         L"Enable PXE or public HTTP sharing.",
+                         L"Activez PXE ou le partage HTTP public."));
     }
     publicRoot_.clear();
     if (!publicFolder.empty())
@@ -318,12 +327,16 @@ bool Server::Start(HWND                window,
         if (!directory || !GetFileInformationByHandle(directory.get(), &info)
             || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
         {
-            return fail(L"Impossible d'ouvrir le dossier public.");
+            return fail(Text(french_,
+                             L"Unable to open the public folder.",
+                             L"Impossible d'ouvrir le dossier public."));
         }
         publicRoot_ = FinalPath(directory.get());
         if (publicRoot_.empty())
         {
-            return fail(L"Impossible de localiser le dossier public.");
+            return fail(Text(french_,
+                             L"Unable to locate the public folder.",
+                             L"Impossible de localiser le dossier public."));
         }
         if (publicRoot_.back() != L'\\')
             publicRoot_.push_back(L'\\');
@@ -345,13 +358,17 @@ bool Server::Start(HWND                window,
         const ULONG mask  = 0xffffffffUL << (32 - adapter.prefix);
         if ((local & ~mask) == 0 || (local & ~mask) == ~mask)
         {
-            return fail(L"Adresse IPv4 inutilisable comme adresse serveur.");
+            return fail(Text(french_,
+                             L"This IPv4 address cannot be used as a server address.",
+                             L"Adresse IPv4 inutilisable comme adresse serveur."));
         }
         wchar_t     executable[32768]{};
         const DWORD length = GetModuleFileNameW(nullptr, executable, _countof(executable));
         if (!length || length == _countof(executable))
         {
-            return fail(L"Impossible de localiser le dossier de l'application.");
+            return fail(Text(french_,
+                             L"Unable to locate the application folder.",
+                             L"Impossible de localiser le dossier de l'application."));
         }
         const auto assetDirectory = std::filesystem::path(executable).parent_path() / L"ipxe";
         biosName_                 = nativeBios ? nativeBiosName : biosName;
@@ -359,7 +376,10 @@ bool Server::Start(HWND                window,
         uefi_                     = ReadAsset(assetDirectory / uefiName);
         if (bios_.empty() || uefi_.empty())
         {
-            return fail(L"Chargeurs iPXE absents. Lancez nmake ipxe dans le dossier du projet.");
+            return fail(
+                Text(french_,
+                     L"iPXE loaders are missing. Run nmake ipxe in the project folder.",
+                     L"Chargeurs iPXE absents. Lancez nmake ipxe dans le dossier du projet."));
         }
 
         image_ = CreateFileW(image.c_str(),
@@ -372,20 +392,28 @@ bool Server::Start(HWND                window,
         LARGE_INTEGER size{};
         if (image_ == INVALID_HANDLE_VALUE || !GetFileSizeEx(image_, &size) || size.QuadPart <= 0)
         {
-            return fail(L"Impossible de lire l'image ou image vide.");
+            return fail(Text(french_,
+                             L"Unable to read the image or the image is empty.",
+                             L"Impossible de lire l'image ou image vide."));
         }
         imageSize_ = size.QuadPart;
         if (profile == BootProfile::windowsSetup)
         {
             if (!ReadWindowsMedia(image_, imageSize_, windowsMedia_))
-                return fail(L"ISO Windows UDF incompatible. V\u00e9rifiez sources\\boot.wim et "
-                            L"sources\\install.wim ou install.esd.");
-            wimboot_ = ReadAsset(assetDirectory / "wimboot");
+                return fail(
+                    Text(french_,
+                         L"Incompatible Windows UDF ISO. Check sources\\boot.wim and "
+                         L"sources\\install.wim or install.esd.",
+                         L"ISO Windows UDF incompatible. V\u00e9rifiez sources\\boot.wim et "
+                         L"sources\\install.wim ou install.esd."));
+            wimboot_     = ReadAsset(assetDirectory / "wimboot");
             winpeClient_ = ReadAsset(assetDirectory / "winpe-client.exe");
             if (wimboot_.empty() || winpeClient_.empty())
-                return fail(L"Chargeur Windows absent. Lancez nmake puis nmake ipxe.");
+                return fail(Text(french_,
+                                 L"Windows loader is missing. Run nmake and nmake ipxe.",
+                                 L"Chargeur Windows absent. Lancez nmake puis nmake ipxe."));
 
-            const auto url = baseUrl_ + "/windows/";
+            const auto url     = baseUrl_ + "/windows/";
             const auto install = windowsMedia_.esd ? "install.esd" : "install.wim";
             winpeStartup_ = "[LaunchApps]\r\n"
                             "%SYSTEMROOT%\\System32\\cmd.exe, /k wpeinit && "
@@ -396,8 +424,12 @@ bool Server::Start(HWND                window,
                           "initrd " + url + "winpeshl.ini winpeshl.ini\n"
                           "initrd " + url + "winpe-client.exe winpe-client.exe\n"
                           "initrd " + url + "boot.wim boot.wim\nboot\n";
-            Log(L"Installation Windows x64, WinPE via wimboot. Image d'installation : "
-                + std::to_wstring(windowsMedia_.install.size) + L" octets.");
+            Log(std::wstring(
+                    Text(french_,
+                         L"Windows x64 installation, WinPE via wimboot. Install image: ",
+                         L"Installation Windows x64, WinPE via wimboot. Image d'installation : "))
+                + std::to_wstring(windowsMedia_.install.size)
+                + Text(french_, L" bytes.", L" octets."));
         }
         else if (profile == BootProfile::image)
         {
@@ -412,7 +444,9 @@ bool Server::Start(HWND                window,
             chainModule_ = ReadAsset(assetDirectory / "chain.c32");
             if (pxeLinux_.empty() || chainModule_.empty())
             {
-                return fail(L"Chargeurs ReactOS absents. Lancez nmake reactos.");
+                return fail(Text(french_,
+                                 L"ReactOS loaders are missing. Run nmake reactos.",
+                                 L"Chargeurs ReactOS absents. Lancez nmake reactos."));
             }
             const auto folder = std::filesystem::path(image).parent_path();
             freeLoader_       = ReadAsset(folder / L"freeldr.sys");
@@ -422,12 +456,17 @@ bool Server::Start(HWND                window,
             }
             if (freeLoader_.empty())
             {
-                return fail(L"Placez freeldr.sys (ou setupldr.sys) du LiveCD \u00e0 "
-                            L"c\u00f4t\u00e9 de l'ISO.");
+                return fail(Text(french_,
+                                 L"Place freeldr.sys (or setupldr.sys) from the LiveCD next to "
+                                 L"the ISO.",
+                                 L"Placez freeldr.sys (ou setupldr.sys) du LiveCD \u00e0 "
+                                 L"c\u00f4t\u00e9 de l'ISO."));
             }
             if (imageSize_ > MAXDWORD)
             {
-                return fail(L"L'ISO ReactOS est trop grande pour FreeLoader.");
+                return fail(Text(french_,
+                                 L"The ReactOS ISO is too large for FreeLoader.",
+                                 L"L'ISO ReactOS est trop grande pour FreeLoader."));
             }
             const auto serverIp = Address(adapter.address);
             bootScript_         = "#!ipxe\niseq ${platform} pcbios || exit\nset netX/next-server "
@@ -453,7 +492,9 @@ bool Server::Start(HWND                window,
                                         return c >= 32 && c <= 126;
                                     }))
                 {
-                    return fail(L"Indiquez une racine NFS FreeBSD au format IPv4:/chemin.");
+                    return fail(Text(french_,
+                                     L"Enter a FreeBSD NFS root in IPv4:/path format.",
+                                     L"Indiquez une racine NFS FreeBSD au format IPv4:/chemin."));
                 }
                 nfsAddress_ = nfsServer.s_addr;
                 nfsRoot_.resize(nfsRoot.size());
@@ -471,8 +512,11 @@ bool Server::Start(HWND                window,
                     ReadAsset(std::filesystem::path(image).parent_path() / netBsdKernelName);
                 if (netBsdKernel_.empty())
                 {
-                    return fail(L"Placez netbsd-INSTALL.gz dans le m\u00eame dossier que "
-                                L"pxeboot_ia32.bin.");
+                    return fail(Text(french_,
+                                     L"Place netbsd-INSTALL.gz in the same folder as "
+                                     L"pxeboot_ia32.bin.",
+                                     L"Placez netbsd-INSTALL.gz dans le m\u00eame dossier que "
+                                     L"pxeboot_ia32.bin."));
                 }
             }
         }
@@ -482,9 +526,13 @@ bool Server::Start(HWND                window,
             const int  error = WSAGetLastError();
             const auto detail =
                 error == WSAEADDRINUSE
-                    ? L" Un autre service local utilise déjà UDP 67 sur cette interface."
+                    ? Text(french_,
+                           L" Another local service is using UDP 67 on this interface.",
+                           L" Un autre service local utilise déjà UDP 67 sur cette interface.")
                     : L"";
-            return fail(L"DHCP UDP 67 indisponible (" + std::to_wstring(error) + L")." + detail);
+            return fail(std::wstring(Text(
+                            french_, L"DHCP UDP 67 unavailable (", L"DHCP UDP 67 indisponible ("))
+                        + std::to_wstring(error) + L")." + detail);
         }
         const DWORD enabled = 1;
         if (setsockopt(dhcp_,
@@ -498,19 +546,25 @@ bool Server::Start(HWND                window,
                           reinterpret_cast<const char*>(&enabled),
                           sizeof(enabled)))
         {
-            return fail(L"Impossible de configurer l'écoute DHCP ("
+            return fail(std::wstring(Text(french_,
+                                          L"Unable to configure DHCP listening (",
+                                          L"Impossible de configurer l'écoute DHCP ("))
                         + std::to_wstring(WSAGetLastError()) + L").");
         }
         tftp_ = Bind(adapter.address, 69, SOCK_DGRAM);
         if (tftp_ == INVALID_SOCKET)
         {
-            return fail(L"TFTP UDP 69 indisponible (" + std::to_wstring(WSAGetLastError()) + L").");
+            return fail(std::wstring(Text(
+                            french_, L"TFTP UDP 69 unavailable (", L"TFTP UDP 69 indisponible ("))
+                        + std::to_wstring(WSAGetLastError()) + L").");
         }
     }
     http_ = Bind(adapter.address, httpPort, SOCK_STREAM);
     if (http_ == INVALID_SOCKET || listen(http_, SOMAXCONN))
     {
-        return fail(L"HTTP TCP 8080 indisponible (" + std::to_wstring(WSAGetLastError()) + L").");
+        return fail(std::wstring(Text(
+                        french_, L"HTTP TCP 8080 unavailable (", L"HTTP TCP 8080 indisponible ("))
+                    + std::to_wstring(WSAGetLastError()) + L").");
     }
 
     stopping_ = false;
@@ -525,22 +579,28 @@ bool Server::Start(HWND                window,
     }
     catch (const std::system_error&)
     {
-        return fail(L"Impossible de lancer les threads du serveur.");
+        return fail(Text(french_,
+                         L"Unable to start server threads.",
+                         L"Impossible de lancer les threads du serveur."));
     }
-    Log(L"Serveur actif sur " + adapter.name + L" ("
-        + std::wstring(baseUrl_.begin(), baseUrl_.end()) + L").");
+    Log(std::wstring(Text(french_, L"Server running on ", L"Serveur actif sur ")) + adapter.name
+        + L" (" + std::wstring(baseUrl_.begin(), baseUrl_.end()) + L").");
     if (!nfsRoot_.empty())
     {
-        Log(L"Profil FreeBSD, racine NFS " + std::wstring(nfsRoot_.begin(), nfsRoot_.end()));
+        Log(std::wstring(
+                Text(french_, L"FreeBSD profile, NFS root ", L"Profil FreeBSD, racine NFS "))
+            + std::wstring(nfsRoot_.begin(), nfsRoot_.end()));
     }
     else if (!netBsdKernel_.empty())
     {
-        Log(L"Profil NetBSD, noyau netbsd-INSTALL.gz via TFTP.");
+        Log(Text(french_,
+                 L"NetBSD profile, netbsd-INSTALL.gz kernel via TFTP.",
+                 L"Profil NetBSD, noyau netbsd-INSTALL.gz via TFTP."));
     }
     if (!publicRoot_.empty())
     {
-        Log(L"Dossier public HTTP : " + std::wstring(baseUrl_.begin(), baseUrl_.end())
-            + L"/public/");
+        Log(std::wstring(Text(french_, L"Public HTTP folder: ", L"Dossier public HTTP : "))
+            + std::wstring(baseUrl_.begin(), baseUrl_.end()) + L"/public/");
     }
     return true;
 }
@@ -589,7 +649,9 @@ void Server::Dhcp()
                  nullptr,
                  nullptr))
     {
-        Log(L"Impossible de lire l'interface de reception DHCP.");
+        Log(Text(french_,
+                 L"Unable to read the DHCP receiving interface.",
+                 L"Impossible de lire l'interface de reception DHCP."));
         return;
     }
 
@@ -852,7 +914,8 @@ void Server::Dhcp()
         DWORD sent = 0;
         if (WSASendMsg(dhcp_, &outgoing, 0, &sent, nullptr, nullptr) == SOCKET_ERROR)
         {
-            Log(L"Envoi DHCP impossible (" + std::to_wstring(WSAGetLastError()) + L").");
+            Log(std::wstring(Text(french_, L"DHCP send failed (", L"Envoi DHCP impossible ("))
+                + std::to_wstring(WSAGetLastError()) + L").");
         }
         else
         {
@@ -956,12 +1019,15 @@ void Server::Tftp()
         const SOCKET transfer = Bind(adapter_.address, 0, SOCK_DGRAM);
         if (transfer == INVALID_SOCKET)
         {
-            Log(L"Impossible d'ouvrir un port de transfert TFTP.");
+            Log(Text(french_,
+                     L"Unable to open a TFTP transfer port.",
+                     L"Impossible d'ouvrir un port de transfert TFTP."));
             continue;
         }
-        Log(L"TFTP " + std::wstring(filename.begin(), filename.end()) + L" ("
-            + std::to_wstring(fileSize) + L" octets, blocs de " + std::to_wstring(blockSize)
-            + L")");
+        Log(std::wstring(Text(french_, L"TFTP ", L"TFTP "))
+            + std::wstring(filename.begin(), filename.end()) + L" (" + std::to_wstring(fileSize)
+            + Text(french_, L" bytes, ", L" octets, blocs de ") + std::to_wstring(blockSize)
+            + (french_ ? L")" : L" blocks)"));
         int        clientError = -1;
         const auto exchange    = [&](std::string_view packet, unsigned short block)
         {
@@ -1035,16 +1101,22 @@ void Server::Tftp()
         {
             if (delivered)
             {
-                Log(L"TFTP termin\u00e9, le client a confirm\u00e9 le dernier bloc.");
+                Log(Text(french_,
+                         L"TFTP completed, client acknowledged the final block.",
+                         L"TFTP termin\u00e9, le client a confirm\u00e9 le dernier bloc."));
             }
             else if (clientError >= 0)
             {
-                Log(L"TFTP : le client a ferm\u00e9 le transfert (code "
+                Log(std::wstring(Text(french_,
+                                      L"TFTP: client closed the transfer (code ",
+                                      L"TFTP : le client a ferm\u00e9 le transfert (code "))
                     + std::to_wstring(clientError) + L").");
             }
             else
             {
-                Log(L"TFTP : transfert interrompu, aucune confirmation du client.");
+                Log(Text(french_,
+                         L"TFTP: transfer interrupted, no client acknowledgement.",
+                         L"TFTP : transfert interrompu, aucune confirmation du client."));
             }
         }
     }
@@ -1142,7 +1214,7 @@ void Server::Http()
             const HANDLE       file  = image.size ? image_ : resource.get();
             const auto         size  = memory    ? static_cast<unsigned long long>(memory->size())
                                        : image.size ? image.size
-                                               : static_cast<unsigned long long>(resourceSize.QuadPart);
+                                                    : static_cast<unsigned long long>(resourceSize.QuadPart);
             unsigned long long first = 0;
             unsigned long long last  = size ? size - 1 : 0;
             if (method != "GET" && method != "HEAD")
@@ -1189,7 +1261,7 @@ void Server::Http()
                     {
                         Send(client,
                              std::string_view(*memory).substr(static_cast<size_t>(first),
-                                                             static_cast<size_t>(remaining)));
+                                                               static_cast<size_t>(remaining)));
                     }
                     else
                     {

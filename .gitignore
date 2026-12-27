@@ -1,5 +1,16 @@
+# MSVC and Visual Studio build output
 /*.obj
 /*.exe
+/*.pdb
+/*.ilk
+/*.pch
+.vs/
+/x64/
+/Win32/
+/Debug/
+/Release/
+
+# Downloaded and generated runtime assets
 /ipxe/
 /build-freebsd-i386/
 /GaspardPXE.chm

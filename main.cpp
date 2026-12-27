@@ -3,7 +3,6 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <iphlpapi.h>
-#include <shellapi.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
 
@@ -20,11 +19,16 @@ namespace
     constexpr int startId   = 103;
     constexpr int stopId    = 104;
 
-    constexpr int pxeId     = 105;
-    constexpr int publicId  = 106;
-    constexpr int folderId  = 107;
-    constexpr int profileId = 108;
-    constexpr int helpId    = 109;
+    constexpr int pxeId      = 105;
+    constexpr int publicId   = 106;
+    constexpr int folderId   = 107;
+    constexpr int profileId  = 108;
+    constexpr int languageId = 109;
+
+    const wchar_t* Text(bool french, const wchar_t* english, const wchar_t* frenchText)
+    {
+        return french ? frenchText : english;
+    }
 
     class App
     {
@@ -40,12 +44,15 @@ namespace
         BootProfile Profile() const;
         void        PickFolder();
         bool        Checked(HWND control) const;
+        bool        French() const;
+        void        SetLanguage(bool french);
         void        Start();
-        void        OpenHelp();
         void        Append(const std::wstring& message);
         void        Running(bool running);
 
         HWND                 window_{};
+        HWND                 languageLabel_{};
+        HWND                 languageCombo_{};
         HWND                 imageLabel_{};
         HWND                 imageEdit_{};
         HWND                 choose_{};
@@ -63,7 +70,6 @@ namespace
         HWND                 folder_{};
         HWND                 start_{};
         HWND                 stop_{};
-        HWND                 help_{};
         HWND                 log_{};
         HFONT                font_{};
         UINT                 dpi_{ 96 };
@@ -97,12 +103,14 @@ namespace
         {
             return MulDiv(value, dpi_, 96);
         };
-        const int  left   = px(14);
-        const int  right  = width - left;
-        const int  label  = px(112);
-        const int  button = px(102);
-        const int  gap    = px(8);
-        const auto row    = [&](HWND title, HWND field, HWND action, int y, int fieldHeight)
+        const int left   = px(14);
+        const int right  = width - left;
+        const int label  = px(112);
+        const int button = px(102);
+        const int gap    = px(8);
+        MoveWindow(languageLabel_, left, px(19), label - gap, px(24), TRUE);
+        MoveWindow(languageCombo_, left + label, px(14), px(180), px(150), TRUE);
+        const auto row = [&](HWND title, HWND field, HWND action, int y, int fieldHeight)
         {
             MoveWindow(title, left, px(y + 5), label - gap, px(24), TRUE);
             MoveWindow(field,
@@ -113,23 +121,22 @@ namespace
                        TRUE);
             MoveWindow(action, right - button, px(y), button, px(27), TRUE);
         };
-        row(imageLabel_, imageEdit_, choose_, 14, 27);
-        row(adapterLabel_, adapterCombo_, refresh_, 50, 240);
-        row(publicCheck_, publicEdit_, folder_, 86, 27);
-        MoveWindow(biosLabel_, left, px(126), label - gap, px(24), TRUE);
+        row(imageLabel_, imageEdit_, choose_, 50, 27);
+        row(adapterLabel_, adapterCombo_, refresh_, 86, 240);
+        row(publicCheck_, publicEdit_, folder_, 122, 27);
+        MoveWindow(biosLabel_, left, px(162), label - gap, px(24), TRUE);
         MoveWindow(
-            biosCombo_, left + label, px(121), std::max(1, right - left - label), px(150), TRUE);
-        MoveWindow(profileLabel_, left, px(161), label - gap, px(24), TRUE);
+            biosCombo_, left + label, px(157), std::max(1, right - left - label), px(150), TRUE);
+        MoveWindow(profileLabel_, left, px(197), label - gap, px(24), TRUE);
         MoveWindow(
-            profileCombo_, left + label, px(156), std::max(1, right - left - label), px(150), TRUE);
-        MoveWindow(nfsLabel_, left, px(196), label - gap, px(24), TRUE);
+            profileCombo_, left + label, px(192), std::max(1, right - left - label), px(150), TRUE);
+        MoveWindow(nfsLabel_, left, px(232), label - gap, px(24), TRUE);
         MoveWindow(
-            nfsEdit_, left + label, px(191), std::max(1, right - left - label), px(27), TRUE);
-        MoveWindow(start_, left, px(229), button, px(28), TRUE);
-        MoveWindow(stop_, left + button + gap, px(229), button, px(28), TRUE);
-        MoveWindow(help_, right - button, px(229), button, px(28), TRUE);
+            nfsEdit_, left + label, px(227), std::max(1, right - left - label), px(27), TRUE);
+        MoveWindow(start_, left, px(265), button, px(28), TRUE);
+        MoveWindow(stop_, left + button + gap, px(265), button, px(28), TRUE);
         MoveWindow(
-            log_, left, px(270), std::max(1, right - left), std::max(1, height - px(284)), TRUE);
+            log_, left, px(306), std::max(1, right - left), std::max(1, height - px(320)), TRUE);
     }
 
     void App::Refresh()
@@ -204,7 +211,9 @@ namespace
 
         if (adapters_.empty())
         {
-            Append(L"Aucune interface physique active avec une IPv4 utilisable.");
+            Append(Text(French(),
+                        L"No active physical adapter with a usable IPv4 address.",
+                        L"Aucune interface physique active avec une IPv4 utilisable."));
         }
         else
         {
@@ -226,12 +235,23 @@ namespace
         dialog.hwndOwner   = window_;
         const auto profile = Profile();
         dialog.lpstrFilter =
-            profile == BootProfile::freeBsd ? L"Chargeur FreeBSD (pxeboot)\0pxeboot\0"
+            profile == BootProfile::freeBsd ? Text(French(),
+                                                   L"FreeBSD loader (pxeboot)\0pxeboot\0",
+                                                   L"Chargeur FreeBSD (pxeboot)\0pxeboot\0")
             : profile == BootProfile::netBsd
-                ? L"Chargeur NetBSD (pxeboot_ia32.bin)\0pxeboot_ia32.bin\0"
-            : profile == BootProfile::windowsSetup ? L"Installation Windows (*.iso)\0*.iso\0"
-            : profile == BootProfile::reactOs ? L"ReactOS LiveCD (*.iso)\0*.iso\0"
-                                              : L"Images ISO ou IMG (*.iso;*.img)\0*.iso;*.img\0";
+                ? Text(French(),
+                       L"NetBSD loader (pxeboot_ia32.bin)\0pxeboot_ia32.bin\0",
+                       L"Chargeur NetBSD (pxeboot_ia32.bin)\0pxeboot_ia32.bin\0")
+            : profile == BootProfile::windowsSetup ? Text(French(),
+                                                          L"Windows installation (*.iso)\0*.iso\0",
+                                                          L"Installation Windows (*.iso)\0*.iso\0")
+            : profile == BootProfile::reactOs
+                ? Text(French(),
+                       L"ReactOS LiveCD (*.iso)\0*.iso\0",
+                       L"ReactOS LiveCD (*.iso)\0*.iso\0")
+                : Text(French(),
+                       L"ISO or IMG images (*.iso;*.img)\0*.iso;*.img\0",
+                       L"Images ISO ou IMG (*.iso;*.img)\0*.iso;*.img\0");
         dialog.lpstrFile = filename;
         dialog.nMaxFile  = _countof(filename);
         dialog.Flags     = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
@@ -251,7 +271,9 @@ namespace
                                    : matches(extension, L".iso") || matches(extension, L".img");
             if (!valid)
             {
-                Append(L"Le fichier choisi ne correspond pas au profil PXE.");
+                Append(Text(French(),
+                            L"The selected file does not match the PXE profile.",
+                            L"Le fichier choisi ne correspond pas au profil PXE."));
                 return;
             }
             image_ = filename;
@@ -260,7 +282,9 @@ namespace
         }
         else if (const auto error = CommDlgExtendedError())
         {
-            Append(L"Impossible d'ouvrir le fichier (" + std::to_wstring(error) + L").");
+            Append(std::wstring(Text(
+                       French(), L"Unable to open the file (", L"Impossible d'ouvrir le fichier ("))
+                   + std::to_wstring(error) + L").");
         }
     }
 
@@ -269,7 +293,9 @@ namespace
         const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         if (FAILED(initialized))
         {
-            Append(L"Impossible d'initialiser le dialogue de dossier.");
+            Append(Text(French(),
+                        L"Unable to initialize the folder picker.",
+                        L"Impossible d'initialiser le dialogue de dossier."));
             return;
         }
 
@@ -285,7 +311,8 @@ namespace
             result = dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
             if (FAILED(result))
                 return result;
-            dialog->SetTitle(L"Choisir le dossier public HTTP");
+            dialog->SetTitle(Text(
+                French(), L"Choose the public HTTP folder", L"Choisir le dossier public HTTP"));
             result = dialog->Show(window_);
             if (FAILED(result))
                 return result;
@@ -308,7 +335,9 @@ namespace
         CoUninitialize();
         if (FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_CANCELLED))
         {
-            Append(L"Impossible de s\u00e9lectionner le dossier public.");
+            Append(Text(French(),
+                        L"Unable to select the public folder.",
+                        L"Impossible de s\u00e9lectionner le dossier public."));
         }
     }
 
@@ -317,37 +346,50 @@ namespace
         return SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED;
     }
 
-    void App::OpenHelp()
+    bool App::French() const
     {
-        wchar_t     executable[32768]{};
-        wchar_t     windows[32768]{};
-        const DWORD exeLength     = GetModuleFileNameW(nullptr, executable, _countof(executable));
-        const UINT  windowsLength = GetWindowsDirectoryW(windows, _countof(windows));
-        if (!exeLength || exeLength >= _countof(executable) || !windowsLength
-            || windowsLength >= _countof(windows))
-        {
-            Append(L"Impossible de localiser l'aide Windows.");
-            return;
-        }
+        return SendMessageW(languageCombo_, CB_GETCURSEL, 0, 0) == 1;
+    }
 
-        const auto guide = std::filesystem::path(executable).parent_path() / L"GaspardPXE.chm";
-        if (GetFileAttributesW(guide.c_str()) == INVALID_FILE_ATTRIBUTES)
-        {
-            MessageBoxW(window_,
-                        L"Placez GaspardPXE.chm \u00e0 c\u00f4t\u00e9 de l'ex\u00e9cutable.",
-                        L"Aide GaspardPXE",
-                        MB_OK | MB_ICONINFORMATION);
-            return;
-        }
+    void App::SetLanguage(bool french)
+    {
+        SetWindowTextW(languageLabel_, Text(french, L"Language", L"Langue"));
+        SetWindowTextW(choose_, Text(french, L"Browse...", L"Parcourir..."));
+        SetWindowTextW(adapterLabel_, Text(french, L"Adapter", L"Interface"));
+        SetWindowTextW(refresh_, Text(french, L"Refresh", L"Actualiser"));
+        SetWindowTextW(publicCheck_, Text(french, L"Public HTTP", L"HTTP public"));
+        SetWindowTextW(folder_, Text(french, L"Folder...", L"Dossier..."));
+        SetWindowTextW(biosLabel_, Text(french, L"BIOS loader", L"Chargeur BIOS"));
+        SetWindowTextW(profileLabel_, Text(french, L"PXE profile", L"Profil PXE"));
+        SetWindowTextW(nfsLabel_, Text(french, L"NFS root", L"Racine NFS"));
+        SetWindowTextW(start_, Text(french, L"Start", L"D\u00e9marrer"));
+        SetWindowTextW(stop_, Text(french, L"Stop", L"Arr\u00eater"));
 
-        const auto viewer   = std::filesystem::path(windows) / L"hh.exe";
-        const auto argument = L"\"" + guide.wstring() + L"\"";
-        const auto result   = ShellExecuteW(
-            window_, L"open", viewer.c_str(), argument.c_str(), nullptr, SW_SHOWNORMAL);
-        if (reinterpret_cast<INT_PTR>(result) <= 32)
+        const auto biosSelection = SendMessageW(biosCombo_, CB_GETCURSEL, 0, 0);
+        SendMessageW(biosCombo_, CB_RESETCONTENT, 0, 0);
+        for (const auto* label :
+             { Text(french, L"UNDI (BIOS driver)", L"UNDI (pilote du BIOS)"),
+               Text(
+                   french, L"Native 32-bit iPXE (older PCs)", L"iPXE natif 32 bits (anciens PC)") })
         {
-            Append(L"Impossible d'ouvrir GaspardPXE.chm avec hh.exe.");
+            SendMessageW(biosCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
         }
+        SendMessageW(biosCombo_, CB_SETCURSEL, biosSelection, 0);
+
+        const auto profileSelection = SendMessageW(profileCombo_, CB_GETCURSEL, 0, 0);
+        SendMessageW(profileCombo_, CB_RESETCONTENT, 0, 0);
+        for (const auto* label :
+             { Text(french, L"ISO / IMG image", L"Image ISO / IMG"),
+               L"FreeBSD (BIOS, NFS)",
+               Text(french,
+                    L"NetBSD (BIOS, TFTP installation)",
+                    L"NetBSD (BIOS, installation TFTP)"),
+               Text(french, L"ReactOS (BIOS, LiveCD in RAM)", L"ReactOS (BIOS, LiveCD en RAM)"),
+               Text(french, L"Windows x64 installation (ISO)", L"Installation Windows x64 (ISO)") })
+        {
+            SendMessageW(profileCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
+        }
+        SendMessageW(profileCombo_, CB_SETCURSEL, profileSelection, 0);
     }
 
     void App::Start()
@@ -365,7 +407,8 @@ namespace
                           Checked(publicCheck_) ? publicFolder_ : std::wstring{},
                           SendMessageW(biosCombo_, CB_GETCURSEL, 0, 0) == 1,
                           Profile(),
-                          nfsRoot))
+                          nfsRoot,
+                          French()))
         {
             Running(true);
         }
@@ -374,6 +417,7 @@ namespace
     void App::Running(bool running)
     {
         EnableWindow(adapterCombo_, !running && !adapters_.empty());
+        EnableWindow(languageCombo_, !running);
         const bool pxe     = Checked(imageLabel_);
         const bool publish = Checked(publicCheck_);
         EnableWindow(imageLabel_, !running);
@@ -425,8 +469,8 @@ namespace
         switch (message)
         {
             case WM_CREATE:
-                window_     = window;
-                dpi_        = GetDpiForWindow(window);
+                window_        = window;
+                dpi_           = GetDpiForWindow(window);
                 font_       = CreateFontW(-MulDiv(10, dpi_, 72),
                                     0,
                                     0,
@@ -441,66 +485,69 @@ namespace
                                     CLEARTYPE_QUALITY,
                                     DEFAULT_PITCH,
                                     L"Segoe UI");
+                languageLabel_ = Control(L"STATIC", L"Language", 0);
+                languageCombo_ =
+                    Control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 0, languageId);
+                SendMessageW(languageCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"English"));
+                SendMessageW(
+                    languageCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Français"));
+                SendMessageW(languageCombo_, CB_SETCURSEL, 0, 0);
                 imageLabel_ = Control(L"BUTTON", L"PXE", WS_TABSTOP | BS_AUTOCHECKBOX, 0, pxeId);
                 imageEdit_  = Control(L"EDIT", L"", ES_READONLY | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE);
-                choose_     = Control(L"BUTTON", L"Parcourir...", WS_TABSTOP, 0, chooseId);
-                adapterLabel_ = Control(L"STATIC", L"Interface", 0);
+                choose_     = Control(L"BUTTON", L"Browse...", WS_TABSTOP, 0, chooseId);
+                adapterLabel_ = Control(L"STATIC", L"Adapter", 0);
                 adapterCombo_ =
                     Control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP);
-                refresh_ = Control(L"BUTTON", L"Actualiser", WS_TABSTOP, 0, refreshId);
+                refresh_ = Control(L"BUTTON", L"Refresh", WS_TABSTOP, 0, refreshId);
                 publicCheck_ =
-                    Control(L"BUTTON", L"HTTP public", WS_TABSTOP | BS_AUTOCHECKBOX, 0, publicId);
+                    Control(L"BUTTON", L"Public HTTP", WS_TABSTOP | BS_AUTOCHECKBOX, 0, publicId);
                 publicEdit_ = Control(L"EDIT", L"", ES_READONLY | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE);
-                folder_     = Control(L"BUTTON", L"Dossier...", WS_TABSTOP, 0, folderId);
-                biosLabel_  = Control(L"STATIC", L"Chargeur BIOS", 0);
+                folder_     = Control(L"BUTTON", L"Folder...", WS_TABSTOP, 0, folderId);
+                biosLabel_  = Control(L"STATIC", L"BIOS loader", 0);
                 biosCombo_  = Control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP);
+                SendMessageW(
+                    biosCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"UNDI (BIOS driver)"));
                 SendMessageW(biosCombo_,
                              CB_ADDSTRING,
                              0,
-                             reinterpret_cast<LPARAM>(L"UNDI (pilote du BIOS)"));
-                SendMessageW(biosCombo_,
-                             CB_ADDSTRING,
-                             0,
-                             reinterpret_cast<LPARAM>(L"iPXE natif 32 bits (anciens PC)"));
+                             reinterpret_cast<LPARAM>(L"Native 32-bit iPXE (older PCs)"));
                 SendMessageW(biosCombo_, CB_SETCURSEL, 0, 0);
-                profileLabel_ = Control(L"STATIC", L"Profil PXE", 0);
+                profileLabel_ = Control(L"STATIC", L"PXE profile", 0);
                 profileCombo_ =
                     Control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 0, profileId);
-                for (const auto* label : { L"Image ISO / IMG",
+                for (const auto* label : { L"ISO / IMG image",
                                            L"FreeBSD (BIOS, NFS)",
-                                           L"NetBSD (BIOS, installation TFTP)",
-                                           L"ReactOS (BIOS, LiveCD en RAM)",
-                                           L"Installation Windows x64 (ISO)" })
+                                           L"NetBSD (BIOS, TFTP installation)",
+                                           L"ReactOS (BIOS, LiveCD in RAM)",
+                                           L"Windows x64 installation (ISO)" })
                 {
                     SendMessageW(profileCombo_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
                 }
                 SendMessageW(profileCombo_, CB_SETCURSEL, 0, 0);
-                nfsLabel_ = Control(L"STATIC", L"Racine NFS", 0);
+                nfsLabel_ = Control(L"STATIC", L"NFS root", 0);
                 nfsEdit_  = Control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, WS_EX_CLIENTEDGE);
                 SendMessageW(nfsEdit_, EM_SETLIMITTEXT, 255, 0);
                 SendMessageW(nfsEdit_,
                              EM_SETCUEBANNER,
                              FALSE,
                              reinterpret_cast<LPARAM>(L"192.168.50.2:/export/freebsd"));
-                start_ = Control(L"BUTTON", L"D\u00e9marrer", WS_TABSTOP, 0, startId);
-                stop_  = Control(L"BUTTON", L"Arr\u00eater", WS_TABSTOP, 0, stopId);
-                help_  = Control(L"BUTTON", L"Aide (F1)", WS_TABSTOP, 0, helpId);
+                start_ = Control(L"BUTTON", L"Start", WS_TABSTOP, 0, startId);
+                stop_  = Control(L"BUTTON", L"Stop", WS_TABSTOP, 0, stopId);
                 log_ =
                     Control(L"EDIT",
                             L"",
                             ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP,
                             WS_EX_CLIENTEDGE);
-                if (!imageLabel_ || !imageEdit_ || !choose_ || !adapterLabel_ || !adapterCombo_
-                    || !refresh_ || !publicCheck_ || !publicEdit_ || !folder_ || !profileLabel_
-                    || !profileCombo_ || !nfsLabel_ || !nfsEdit_ || !biosLabel_ || !biosCombo_
-                    || !start_ || !help_ || !stop_ || !log_)
+                if (!languageLabel_ || !languageCombo_ || !imageLabel_ || !imageEdit_ || !choose_
+                    || !adapterLabel_ || !adapterCombo_ || !refresh_ || !publicCheck_
+                    || !publicEdit_ || !folder_ || !profileLabel_ || !profileCombo_ || !nfsLabel_
+                    || !nfsEdit_ || !biosLabel_ || !biosCombo_ || !start_ || !stop_ || !log_)
                 {
                     return -1;
                 }
                 SendMessageW(imageLabel_, BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(log_, EM_SETLIMITTEXT, 250000, 0);
-                Append(L"Connectez le client PXE sur un r\u00e9seau isol\u00e9 sans autre serveur "
-                       L"DHCP.");
+                Append(L"Connect the PXE client to an isolated network with no other DHCP server.");
                 Refresh();
                 return 0;
             case WM_SIZE:
@@ -509,14 +556,17 @@ namespace
             case WM_GETMINMAXINFO:
             {
                 auto& info          = *reinterpret_cast<MINMAXINFO*>(lParam);
-                info.ptMinTrackSize = { MulDiv(475, dpi_, 96), MulDiv(450, dpi_, 96) };
+                info.ptMinTrackSize = { MulDiv(475, dpi_, 96), MulDiv(450 + 36, dpi_, 96) };
                 return 0;
             }
             case WM_COMMAND:
                 switch (LOWORD(wParam))
                 {
-                    case helpId:
-                        OpenHelp();
+                    case languageId:
+                        if (HIWORD(wParam) == CBN_SELCHANGE)
+                        {
+                            SetLanguage(French());
+                        }
                         return 0;
                     case chooseId:
                         Pick();
@@ -553,7 +603,7 @@ namespace
             case logMessage:
                 if (wParam == 1)
                 {
-                    Append(L"Serveur arr\u00eat\u00e9.");
+                    Append(Text(French(), L"Server stopped.", L"Serveur arr\u00eat\u00e9."));
                 }
                 else
                 {
@@ -598,8 +648,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     WSADATA sockets{};
     if (WSAStartup(MAKEWORD(2, 2), &sockets))
     {
-        MessageBoxW(
-            nullptr, L"Impossible d'initialiser Winsock.", L"GaspardPXE", MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Unable to initialize Winsock.", L"GaspardPXE", MB_OK | MB_ICONERROR);
         return 1;
     }
 
@@ -623,7 +672,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
                                  CW_USEDEFAULT,
                                  CW_USEDEFAULT,
                                  MulDiv(710, dpi, 96),
-                                 MulDiv(535, dpi, 96),
+                                 MulDiv(571, dpi, 96),
                                  nullptr,
                                  nullptr,
                                  instance,
@@ -631,30 +680,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     }
     if (!window)
     {
-        MessageBoxW(nullptr,
-                    L"Impossible de cr\u00e9er la fen\u00eatre.",
-                    L"GaspardPXE",
-                    MB_OK | MB_ICONERROR);
+        MessageBoxW(nullptr, L"Unable to create the window.", L"GaspardPXE", MB_OK | MB_ICONERROR);
         WSACleanup();
         return 1;
     }
 
-    ACCEL        helpKey{ FVIRTKEY, VK_F1, helpId };
-    const HACCEL shortcuts = CreateAcceleratorTableW(&helpKey, 1);
     ShowWindow(window, show);
     MSG  message{};
     BOOL result;
     while ((result = GetMessageW(&message, nullptr, 0, 0)) > 0)
     {
-        if ((!shortcuts || !TranslateAcceleratorW(window, shortcuts, &message))
-            && !IsDialogMessageW(window, &message))
+        if (!IsDialogMessageW(window, &message))
         {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
     }
     WSACleanup();
-    if (shortcuts)
-        DestroyAcceleratorTable(shortcuts);
     return result == -1 ? 1 : static_cast<int>(message.wParam);
 }

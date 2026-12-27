@@ -53,7 +53,8 @@ public:
                const std::wstring& publicFolder = {},
                bool                nativeBios   = false,
                BootProfile         profile      = BootProfile::image,
-               const std::wstring& nfsRoot      = {});
+               const std::wstring& nfsRoot      = {},
+               bool                french       = false);
     void Stop();
 
 private:
@@ -81,6 +82,7 @@ private:
     std::string        nfsRoot_;
     ULONG              nfsAddress_{};
     std::string        netBsdKernel_;
+    bool               french_{};
     std::string        pxeLinux_;
     std::string        chainModule_;
     std::string        freeLoader_;
